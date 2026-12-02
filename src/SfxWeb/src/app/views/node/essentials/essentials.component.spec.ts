@@ -100,6 +100,42 @@ describe('EssentialsComponent resource usage', () => {
     expect(getNodeEvents).toHaveBeenCalledOnce();
     fixture.destroy();
   });
+
+  it.each(['InstanceId', 'Id'] as const)('clears cached usage when %s changes during the query cooldown', key => {
+    const getNodeEvents = vi.fn(() => of([createResourceUsageEvent(20, '2', 1000)]));
+    const { component, fixture } = createComponent(getNodeEvents);
+    component['refreshResourceUsage']();
+    expect(component.resourceUsage?.cpuPercent).toBe(20);
+
+    if (key === 'InstanceId') {
+      component.node.raw.InstanceId = '3';
+    } else {
+      component.node.raw.Id = { Id: 'replacement-node-id' };
+    }
+    component['refreshResourceUsage']();
+
+    expect(component.resourceUsage).toBeUndefined();
+    expect(getNodeEvents).toHaveBeenCalledOnce();
+    fixture.destroy();
+  });
+
+  it('rejects an in-flight response after the node incarnation changes', () => {
+    const request = new Subject<NodeEvent[]>();
+    const getNodeEvents = vi.fn(() => request);
+    const { component, fixture } = createComponent(getNodeEvents);
+    component['refreshResourceUsage']();
+    component.node.raw.InstanceId = '3';
+    component['refreshResourceUsage']();
+
+    request.next([
+      createResourceUsageEvent(20, '2', 1000),
+      createResourceUsageEvent(30, '3', 500)
+    ]);
+
+    expect(component.resourceUsage).toBeUndefined();
+    expect(getNodeEvents).toHaveBeenCalledOnce();
+    fixture.destroy();
+  });
 });
 
 function createComponent(

@@ -11,24 +11,24 @@ import { DataService } from './data.service';
 })
 export class FabricProcessResourceUsageCapabilityService {
   private static readonly probeWindowMs = 60 * 1000;
-  private static readonly transientRetryCooldownMs = 60 * 1000;
+  private static readonly retryCooldownMs = 60 * 1000;
 
   private readonly data = inject(DataService);
   private probe?: Observable<boolean>;
   private definitiveResult?: boolean;
-  private transientFailureAt?: number;
+  private failureAt?: number;
 
   isSupported = false;
 
   get canRetry(): boolean {
-    return this.definitiveResult === undefined
+    return this.definitiveResult !== true
       && this.probe === undefined
-      && (this.transientFailureAt === undefined
-        || Date.now() - this.transientFailureAt >= FabricProcessResourceUsageCapabilityService.transientRetryCooldownMs);
+      && (this.failureAt === undefined
+        || Date.now() - this.failureAt >= FabricProcessResourceUsageCapabilityService.retryCooldownMs);
   }
 
   ensureSupported(): Observable<boolean> {
-    if (this.definitiveResult !== undefined) {
+    if (this.definitiveResult !== undefined && !this.canRetry) {
       return of(this.definitiveResult);
     }
 
@@ -36,15 +36,16 @@ export class FabricProcessResourceUsageCapabilityService {
       return this.probe;
     }
 
+    this.definitiveResult = undefined;
     this.probe = this.probeOnce().pipe(
       tap({
         next: isSupported => {
-          this.transientFailureAt = undefined;
+          this.failureAt = isSupported ? undefined : Date.now();
           this.definitiveResult = isSupported;
           this.isSupported = isSupported;
         },
         error: () => {
-          this.transientFailureAt = Date.now();
+          this.failureAt = Date.now();
         }
       }),
       finalize(() => {

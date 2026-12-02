@@ -181,6 +181,7 @@ export class ClusterResourceUsageVisualizationComponent implements Visualization
         type: 'line',
         name: item.nodeName,
         color: ClusterResourceUsageVisualizationComponent.colors[index],
+        marker: { enabled: data.length === 1 },
         data
       };
       targetChart.addSeries(series, false);

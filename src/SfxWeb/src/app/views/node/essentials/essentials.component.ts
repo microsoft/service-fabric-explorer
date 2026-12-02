@@ -15,6 +15,8 @@ import { FABRIC_PROCESS_RESOURCE_USAGE_EVENT_KIND, FABRIC_PROCESS_RESOURCE_USAGE
 import { FabricProcessResourceUsageCapabilityService } from 'src/app/services/fabric-process-resource-usage-capability.service';
 
 interface IResourceUsage extends IFabricProcessResourceUsageSample {
+  nodeId: string;
+  nodeInstance: string;
   cpuDisplay: string;
   memoryDisplay: string;
   sampledAt: string;
@@ -171,7 +173,10 @@ export class EssentialsComponent extends NodeBaseControllerDirective {
 
   private refreshResourceUsage(): void {
     const referenceTime = new Date();
-    if (this.resourceUsage && !isFabricProcessResourceUsageSampleCurrent(this.resourceUsage, referenceTime)) {
+    if (this.resourceUsage
+      && (this.resourceUsage.nodeId !== this.node.id.toLowerCase()
+        || this.resourceUsage.nodeInstance !== this.node.raw.InstanceId
+        || !isFabricProcessResourceUsageSampleCurrent(this.resourceUsage, referenceTime))) {
       this.resourceUsage = undefined;
     }
 
@@ -214,6 +219,11 @@ export class EssentialsComponent extends NodeBaseControllerDirective {
 
   private loadResourceUsage(): Observable<any> {
     const requestedNodeName = this.nodeName;
+    const requestedNodeId = this.node.id.toLowerCase();
+    const requestedNodeInstance = this.node.raw.InstanceId;
+    const isCurrentRequest = () => this.nodeName === requestedNodeName
+      && this.node.id.toLowerCase() === requestedNodeId
+      && this.node.raw.InstanceId === requestedNodeInstance;
     const endTime = new Date();
     const startTime = new Date(endTime.getTime() - FABRIC_PROCESS_RESOURCE_USAGE_LOOKBACK_MS);
 
@@ -225,7 +235,7 @@ export class EssentialsComponent extends NodeBaseControllerDirective {
       ResponseMessageHandlers.silentResponseMessageHandler
     ).pipe(
       map(events => {
-        if (this.nodeName !== requestedNodeName) {
+        if (!isCurrentRequest()) {
           return;
         }
 
@@ -242,6 +252,8 @@ export class EssentialsComponent extends NodeBaseControllerDirective {
         }
 
         this.resourceUsage = {
+          nodeId: requestedNodeId,
+          nodeInstance: requestedNodeInstance,
           cpuPercent: latestSample.cpuPercent,
           cpuDisplay: `${latestSample.cpuPercent.toFixed(2)}%`,
           memoryPercent: latestSample.memoryPercent,
@@ -254,7 +266,7 @@ export class EssentialsComponent extends NodeBaseControllerDirective {
         };
       }),
       catchError(() => {
-        if (this.nodeName === requestedNodeName) {
+        if (isCurrentRequest()) {
           this.resourceUsage = undefined;
         }
         return of(null);

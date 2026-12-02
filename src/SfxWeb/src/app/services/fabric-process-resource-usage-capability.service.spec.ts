@@ -1,7 +1,7 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of, throwError } from 'rxjs';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { DataService } from './data.service';
 import { FabricProcessResourceUsageCapabilityService } from './fabric-process-resource-usage-capability.service';
 import { MessageService } from './message.service';
@@ -59,6 +59,62 @@ describe('FabricProcessResourceUsageCapabilityService', () => {
     await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(false);
     await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(false);
     expect(getNodeEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires unsupported results and deduplicates concurrent upgrade probes', async () => {
+    vi.useFakeTimers();
+    const request = new Subject<never[]>();
+    const getNodeEvents = vi.fn()
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({
+        status: 400,
+        error: { Error: { Code: 'E_INVALIDARG' } }
+      })))
+      .mockReturnValueOnce(request);
+    const service = createService(true, getNodeEvents);
+
+    try {
+      await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(false);
+      vi.advanceTimersByTime(60_000 - 1);
+      expect(service.canRetry).toBe(false);
+      await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(false);
+      expect(getNodeEvents).toHaveBeenCalledOnce();
+
+      vi.advanceTimersByTime(1);
+      expect(service.canRetry).toBe(true);
+      const first = firstValueFrom(service.ensureSupported());
+      const second = firstValueFrom(service.ensureSupported());
+      expect(service.canRetry).toBe(false);
+      expect(getNodeEvents).toHaveBeenCalledTimes(2);
+      request.next([]);
+      request.complete();
+
+      await expect(first).resolves.toBe(true);
+      await expect(second).resolves.toBe(true);
+      expect(service.isSupported).toBe(true);
+      vi.advanceTimersByTime(120_000);
+      expect(service.canRetry).toBe(false);
+      await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(true);
+      expect(getNodeEvents).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rechecks a disabled manifest after expiry without querying EventStore', async () => {
+    vi.useFakeTimers();
+    const getNodeEvents = vi.fn();
+    const service = createService(false, getNodeEvents);
+
+    try {
+      await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(false);
+      vi.advanceTimersByTime(60_000);
+      expect(service.canRetry).toBe(true);
+      await expect(firstValueFrom(service.ensureSupported())).resolves.toBe(false);
+      expect(getNodeEvents).not.toHaveBeenCalled();
+      expect(service.canRetry).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('retries a transient EventStore failure on the next request', async () => {

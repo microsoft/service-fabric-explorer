@@ -279,6 +279,26 @@ context('node page', () => {
         cy.get('[data-cy=resource-usage]').should('not.exist');
       })
 
+      it('clears resource usage after a node restart within the query cooldown', () => {
+        cy.visit(`/#/node/${nodeName}`);
+        waitForResourceUsage();
+        cy.get('[data-cy=resource-usage]').should('contain', '2.50%');
+
+        cy.fixture('node-page/node-info.json').then(node => {
+          node.InstanceId = '132428526792306089';
+          cy.intercept('GET', apiUrl(`/Nodes/${nodeName}/?api-version=3.0*`), node).as('getRestartedNode');
+        });
+        cy.fixture('node-page/Ok-nodes-list.json').then(nodes => {
+          nodes.Items.find(node => node.Name === nodeName).InstanceId = '132428526792306089';
+          cy.intercept('GET', nodes_route, nodes);
+        });
+        refresh();
+
+        cy.wait('@getRestartedNode');
+        cy.get('[data-cy=resource-usage]').should('not.exist');
+        cy.get('@getResourceUsage.all').should('have.length', 1);
+      })
+
       it('down node', () => {
         addRoute(FIXTURE_NODES, "node-page/Error-nodes-list.json", nodes_route);
         addRoute("nodeInfo", "node-page/Error-node-info.json", apiUrl(`/Nodes/${nodeName}/?*`));
@@ -427,6 +447,33 @@ context('node page', () => {
           cy.contains('2 samples');
           cy.get('.highcharts-series-0 .highcharts-graph').should('exist');
           cy.get('.highcharts-series-1 .highcharts-graph').should('exist');
+          cy.get('.highcharts-markers .highcharts-point').each(marker => {
+            cy.wrap(marker).should('not.be.visible');
+          });
+        });
+      })
+
+      it('shows visible markers for singleton Fabric resource history', () => {
+        const samples = getResourceUsageEvents(nodeName);
+        cy.intercept(
+          'GET',
+          apiUrl(`/EventsStore/Nodes/${nodeName}/$/Events?*eventsTypesFilter=FabricProcessResourceUsage*`),
+          [samples[0], { ...samples[1], CpuUsagePercent: 'invalid' }]
+        ).as('getSingletonResourceUsage');
+
+        cy.visit(`/#/node/${nodeName}`);
+
+        cy.wait('@getSingletonResourceUsage');
+        cy.get('[data-cy=navtabs]').within(() => {
+          cy.contains('events').click();
+        });
+        cy.wait('@getSingletonResourceUsage');
+        cy.get('[data-cy=resource-usage-chart]').within(() => {
+          cy.contains('1 samples');
+          cy.get('.highcharts-markers.highcharts-series-0 .highcharts-point')
+            .should('have.length', 1).and('be.visible');
+          cy.get('.highcharts-markers.highcharts-series-1 .highcharts-point')
+            .should('have.length', 1).and('be.visible');
         });
       })
 

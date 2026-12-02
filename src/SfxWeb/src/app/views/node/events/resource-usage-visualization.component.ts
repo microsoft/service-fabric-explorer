@@ -139,6 +139,8 @@ export class ResourceUsageVisualizationComponent implements VisualizationCompone
     this.chart.xAxis[0].setExtremes(this.startDate.getTime(), this.endDate.getTime(), false);
     this.chart.series[0].setData(cpuData, false);
     this.chart.series[1].setData(memoryData, false);
+    this.chart.series[0].update({ type: 'line', marker: { enabled: cpuData.length === 1 } }, false);
+    this.chart.series[1].update({ type: 'line', marker: { enabled: memoryData.length === 1 } }, false);
     this.chart.redraw();
   }
 

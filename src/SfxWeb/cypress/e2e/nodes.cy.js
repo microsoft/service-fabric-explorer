@@ -211,6 +211,16 @@ context('nodes list page', () => {
                 cy.contains('Fabric Memory Usage: Top 10 Nodes by Peak');
                 cy.get('[data-cy=cluster-resource-cpu-chart] .highcharts-series').should('have.length', 2);
                 cy.get('[data-cy=cluster-resource-memory-chart] .highcharts-series').should('have.length', 2);
+                for (const metric of ['cpu', 'memory']) {
+                    const singletonIndex = metric === 'cpu' ? 1 : 0;
+                    const multiPointIndex = 1 - singletonIndex;
+                    cy.get(`[data-cy=cluster-resource-${metric}-chart] .highcharts-markers.highcharts-series-${multiPointIndex} .highcharts-point`)
+                        .each(marker => {
+                            cy.wrap(marker).should('not.be.visible');
+                        });
+                    cy.get(`[data-cy=cluster-resource-${metric}-chart] .highcharts-markers.highcharts-series-${singletonIndex} .highcharts-point`)
+                        .should('have.length', 1).and('be.visible');
+                }
             });
         })
 
