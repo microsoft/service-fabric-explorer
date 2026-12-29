@@ -37,7 +37,7 @@
     "@ng-bootstrap/ng-bootstrap": "^21.0.0",
     "bootstrap": "^5.2.3",
     "dayjs": "^1.8.20",
-    "highcharts": "^13.0.0",
+    "highcharts": "^13.1.1",
     "lodash": "^4.17.21",
     "luxon": "^3.2.1",
     "moment": "^2.30.1",
