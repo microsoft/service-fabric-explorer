@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { Routes, RouterModule } from '@angular/router';
 import { RequestLoggingComponent } from './views/debugging/request-logging/request-logging.component';
 
-const routes: Routes = [
+export const routes: Routes = [
   // application section
   { path: 'apptype/:appTypeName/app/:appId/service/:serviceId/partition/:partitionId/replica/:replicaId', loadChildren: () => import(`./views/replica/replica.module`).then(m => m.ReplicaModule) },
   { path: 'apptype/:appTypeName/app/:appId/service/:serviceId/partition/:partitionId', loadChildren: () => import(`./views/partition/partition.module`).then(m => m.PartitionModule) },
